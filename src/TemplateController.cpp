@@ -4,6 +4,8 @@
 #include "Config.h"
 #include "Display.h"
 #include "Environment.h"
+#include "SensorTemplates.h"
+#include "Sensors.h"
 #include "TemplateController.h"
 
 TemplateController::TemplateController(
@@ -43,6 +45,12 @@ void TemplateController::handleButton()
         currentTemplate_ = Template::ENVIRONMENT;
         break;
       case Template::ENVIRONMENT:
+        currentTemplate_ = Template::IR_TEMP;
+        break;
+      case Template::IR_TEMP:
+        currentTemplate_ = Template::PULSE;
+        break;
+      case Template::PULSE:
         currentTemplate_ = Template::FINANCE;
         break;
       case Template::FINANCE:
@@ -112,6 +120,8 @@ void TemplateController::updateData()
   case Template::IDLE_FACE:
   case Template::CLOCK:
   case Template::ENVIRONMENT: // data sensor dibaca di loop() lewat updateEnvironment()
+  case Template::IR_TEMP:     // dibaca oleh task sensor (Sensors.cpp)
+  case Template::PULSE:
     break;
   }
 }
@@ -146,6 +156,20 @@ void TemplateController::render()
   case Template::ENVIRONMENT:
     drawEnvTemplate(getDisplay(), getEnvData());
     break;
+  case Template::IR_TEMP:
+  {
+    IrTempData irTemp;
+    getIrTempData(irTemp);
+    drawIrTempTemplate(getDisplay(), irTemp);
+    break;
+  }
+  case Template::PULSE:
+  {
+    PulseData pulse;
+    getPulseData(pulse);
+    drawPulseTemplate(getDisplay(), pulse);
+    break;
+  }
   case Template::FINANCE:
     drawFinanceTemplate(getDisplay(), finance_, financePage_);
     break;
@@ -160,6 +184,21 @@ Template TemplateController::current() const
   return currentTemplate_;
 }
 
+// Template denyut butuh refresh cepat (gelombang bergerak), suhu IR sedang,
+// sisanya cukup 1 detik.
+unsigned long TemplateController::renderIntervalMs() const
+{
+  switch (currentTemplate_)
+  {
+  case Template::PULSE:
+    return 80;
+  case Template::IR_TEMP:
+    return 250;
+  default:
+    return 1000;
+  }
+}
+
 void TemplateController::setTemplateByName(const String& templateName)
 {
   if (templateName == "weather") {
@@ -167,6 +206,12 @@ void TemplateController::setTemplateByName(const String& templateName)
   } 
   else if (templateName == "environment" || templateName == "sensor") {
     currentTemplate_ = Template::ENVIRONMENT;
+  }
+  else if (templateName == "ir_temp" || templateName == "suhu_ir") {
+    currentTemplate_ = Template::IR_TEMP;
+  }
+  else if (templateName == "pulse" || templateName == "detak") {
+    currentTemplate_ = Template::PULSE;
   }
   else if (templateName == "finance") {
     currentTemplate_ = Template::FINANCE;

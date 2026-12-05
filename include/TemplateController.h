@@ -12,6 +12,8 @@ enum class Template
   CLOCK,
   WEATHER,
   ENVIRONMENT,
+  IR_TEMP,
+  PULSE,
   FINANCE,
   JADWAL_SHOLAT
 };
@@ -28,6 +30,7 @@ public:
   void handleButton();
   void updateData();
   void render();
+  unsigned long renderIntervalMs() const;
   Template current() const;
   void setTemplateByName(const String& templateName);
 
