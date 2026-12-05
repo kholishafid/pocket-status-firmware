@@ -5,6 +5,7 @@
 #include "Config.h"
 #include "Display.h"
 #include "Environment.h"
+#include "Sensors.h"
 #include "Weather.h"
 #include "CatFace.h"
 #include "Finance.h"
@@ -40,6 +41,7 @@ void setup()
 
   initDisplay();
   initEnvironment(); // Wire sudah aktif dari initDisplay()
+  initSensors();     // Wire1: GY-906 + MH-ET LIVE (task sendiri)
   drawMessage("Connecting WiFi...");
 
   initCatFace(getDisplay());
@@ -135,12 +137,17 @@ void loop()
   // --- BACA SENSOR (non-blocking, tetap jalan walau template lain aktif) ---
   updateEnvironment();
 
+  // Sensor suhu IR dan denyut hanya aktif saat template-nya tampil
+  // (hemat daya, LED MAX30102 mati di template lain).
+  setIrTempActive(templateController.current() == Template::IR_TEMP);
+  setPulseActive(templateController.current() == Template::PULSE);
+
   // --- RENDER LAYAR ---
   if (templateController.current() == Template::IDLE_FACE)
   {
     updateCatFace();
   }
-  else if (millis() - lastDisplayUpdate >= 1000)
+  else if (millis() - lastDisplayUpdate >= templateController.renderIntervalMs())
   {
     lastDisplayUpdate = millis();
     templateController.render();
