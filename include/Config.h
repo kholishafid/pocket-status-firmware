@@ -16,6 +16,7 @@ constexpr char DEFAULT_ADM4[] = "33.72.02.1004";
 
 constexpr unsigned long DATA_FETCH_INTERVAL = 30UL * 1000UL;
 constexpr unsigned long DEBOUNCE_MS = 50;
+constexpr unsigned long TEMPLATE_AUTO_ADVANCE_INTERVAL_MS = 10UL * 1000UL;
 
 #define SCREEN_WIDTH 128
 #define SCREEN_HEIGHT 64

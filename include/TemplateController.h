@@ -46,10 +46,13 @@ public:
   bool isEnabled(Template t) const;
   void setEnabledFromCsv(const String &csv);    // "clock,weather,..."
   String enabledCsv() const;
+  void setAutoAdvanceEnabled(bool enabled);
+  bool autoAdvanceEnabled() const;
 
 private:
   void saveEnabled();
-  Template nextEnabled(Template from) const;
+  void saveAutoAdvanceEnabled();
+  Template nextEnabled(Template from, bool skipSpotCheck = false) const;
 
   WeatherData &weather_;
   FinanceData &finance_;
@@ -58,9 +61,11 @@ private:
 
   Template currentTemplate_ = Template::IDLE_FACE;
   uint16_t enabledMask_ = 0xFFFF;
+  bool autoAdvanceEnabled_ = false;
   bool lastReading_ = HIGH;
   bool stableButtonState_ = HIGH;
   unsigned long lastDebounceTime_ = 0;
+  unsigned long lastAutoAdvance_ = 0;
   unsigned long lastWeatherUpdate_ = 0;
   unsigned long lastFinanceUpdate_ = 0;
   unsigned long lastSholatUpdate_ = 0;

@@ -22,6 +22,28 @@ Install the U8g2 library through the PlatformIO Library Manager or Arduino IDE L
 5. Upload the firmware to the board.
 6. Open the Serial Monitor to inspect startup messages and debug network connectivity.
 
+## BLE Template Mode
+
+The template mode is stored on the device and defaults to manual on existing
+installations. In manual mode, press the BOOT button to move to the next enabled
+template. In automatic mode, the device advances through enabled templates
+every 10 seconds; the BOOT button can still advance immediately. The one-shot
+`spot` measurement template is not included in automatic cycling.
+
+Send these JSON commands to the BLE command characteristic:
+
+```json
+{"action":"get_template_mode"}
+{"action":"set_template_mode","mode":"auto"}
+{"action":"set_template_mode","mode":"manual"}
+```
+
+The device notifies the BLE data characteristic with the current setting:
+
+```json
+{"event":"template_mode","mode":"auto","auto_advance":true,"interval_seconds":10}
+```
+
 ### Arduino IDE
 
 1. Open the firmware project or its main sketch.

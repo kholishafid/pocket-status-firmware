@@ -15,6 +15,9 @@ String incomingTemplateMask = "";
 volatile bool templatesRequested = false;
 volatile bool measureStartRequested = false;
 volatile bool measureCancelRequested = false;
+volatile bool templateModeRequested = false;
+volatile bool requestedTemplateAutoAdvance = false;
+volatile bool templateModeQueryRequested = false;
 
 namespace
 {
@@ -32,6 +35,7 @@ enum class PendingCommand
   GET_STATUS,
   SET_WIFI,
   SET_TEMPLATE,
+  INVALID_TEMPLATE_MODE,
   SET_LOCATION,
   UNKNOWN
 };
@@ -194,6 +198,18 @@ public:
       else if (action == "get_templates") {
         templatesRequested = true;
       }
+      else if (action == "set_template_mode") {
+        const String mode = doc["mode"].as<String>();
+        if (mode == "auto" || mode == "manual") {
+          requestedTemplateAutoAdvance = mode == "auto";
+          templateModeRequested = true;
+        } else {
+          pendingCommand = PendingCommand::INVALID_TEMPLATE_MODE;
+        }
+      }
+      else if (action == "get_template_mode") {
+        templateModeQueryRequested = true;
+      }
       else if (action == "scan_wifi") pendingCommand = PendingCommand::SCAN_WIFI;
       else if (action == "get_status") pendingCommand = PendingCommand::GET_STATUS;
       else pendingCommand = PendingCommand::UNKNOWN;
@@ -332,6 +348,12 @@ void processCommand(WifiScanner &wifiScanner)
     return;
   }
 
+  if (command == PendingCommand::INVALID_TEMPLATE_MODE)
+  {
+    sendError("invalid_template_mode", "Mode must be 'auto' or 'manual'");
+    return;
+  }
+
   if (!notificationsEnabled(dataCharacteristic))
   {
     setStatus("waiting_for_notifications");
@@ -406,6 +428,17 @@ void notifyTemplates(const String &enabledCsv, const char *currentName)
   }
 
   document["current"] = currentName;
+  sendEvent(document);
+}
+
+void notifyTemplateMode(bool autoAdvanceEnabled)
+{
+  JsonDocument document;
+  document["event"] = "template_mode";
+  document["mode"] = autoAdvanceEnabled ? "auto" : "manual";
+  document["auto_advance"] = autoAdvanceEnabled;
+  document["interval_seconds"] =
+      TEMPLATE_AUTO_ADVANCE_INTERVAL_MS / 1000UL;
   sendEvent(document);
 }
 

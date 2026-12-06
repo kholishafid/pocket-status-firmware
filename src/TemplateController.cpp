@@ -88,12 +88,15 @@ void TemplateController::loadEnabled()
   Preferences prefs;
   prefs.begin("tpl", false);
   enabledMask_ = prefs.getUShort("mask", 0xFFFF);
+  autoAdvanceEnabled_ = prefs.getBool("auto", false);
   prefs.end();
 
   if (enabledMask_ == 0)
   {
     enabledMask_ = 0xFFFF;
   }
+
+  lastAutoAdvance_ = millis();
 }
 
 void TemplateController::saveEnabled()
@@ -104,9 +107,35 @@ void TemplateController::saveEnabled()
   prefs.end();
 }
 
+void TemplateController::saveAutoAdvanceEnabled()
+{
+  Preferences prefs;
+  prefs.begin("tpl", false);
+  prefs.putBool("auto", autoAdvanceEnabled_);
+  prefs.end();
+}
+
 bool TemplateController::isEnabled(Template t) const
 {
   return (enabledMask_ & bitOf(t)) != 0;
+}
+
+void TemplateController::setAutoAdvanceEnabled(bool enabled)
+{
+  if (autoAdvanceEnabled_ == enabled)
+  {
+    lastAutoAdvance_ = millis();
+    return;
+  }
+
+  autoAdvanceEnabled_ = enabled;
+  lastAutoAdvance_ = millis();
+  saveAutoAdvanceEnabled();
+}
+
+bool TemplateController::autoAdvanceEnabled() const
+{
+  return autoAdvanceEnabled_;
 }
 
 void TemplateController::setEnabledFromCsv(const String &csv)
@@ -164,7 +193,7 @@ String TemplateController::enabledCsv() const
   return csv;
 }
 
-Template TemplateController::nextEnabled(Template from) const
+Template TemplateController::nextEnabled(Template from, bool skipSpotCheck) const
 {
   size_t idx = 0;
   for (size_t i = 0; i < kCycleCount; i++)
@@ -179,7 +208,8 @@ Template TemplateController::nextEnabled(Template from) const
   for (size_t step = 1; step <= kCycleCount; step++)
   {
     const Template candidate = kCycleOrder[(idx + step) % kCycleCount];
-    if (isEnabled(candidate))
+    if (isEnabled(candidate) &&
+        (!skipSpotCheck || candidate != Template::SPOT_CHECK))
     {
       return candidate;
     }
@@ -208,11 +238,29 @@ void TemplateController::handleButton()
     if (stableButtonState_ == LOW)
     {
       currentTemplate_ = nextEnabled(currentTemplate_);
+      lastAutoAdvance_ = millis();
       Serial.println("Template changed");
     }
   }
 
   lastReading_ = reading;
+
+  const unsigned long now = millis();
+  if (currentTemplate_ == Template::SPOT_CHECK)
+  {
+    lastAutoAdvance_ = now;
+  }
+  else if (autoAdvanceEnabled_ &&
+           now - lastAutoAdvance_ >= TEMPLATE_AUTO_ADVANCE_INTERVAL_MS)
+  {
+    const Template next = nextEnabled(currentTemplate_, true);
+    if (next != currentTemplate_)
+    {
+      currentTemplate_ = next;
+      Serial.println("Template auto-advanced");
+    }
+    lastAutoAdvance_ = now;
+  }
 }
 
 void TemplateController::updateData()
@@ -404,6 +452,7 @@ void TemplateController::setTemplateByName(const String& templateName)
   lastWeatherUpdate_ = 0; 
   lastFinanceUpdate_ = 0;
   lastSholatUpdate_ = 0;
+  lastAutoAdvance_ = millis();
   
   Serial.println("BLE Command: Layar diganti ke " + templateName);
 }
