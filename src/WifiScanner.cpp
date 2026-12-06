@@ -48,11 +48,14 @@ bool WifiScanner::startScan()
     return false;
   }
 
-  if (WiFi.status() == WL_CONNECTED)
-  {
-    reconnectAfterScan = true;
-    WiFi.disconnect(false, false);
-  }
+  // Selalu hentikan koneksi yang sedang berjalan DAN percobaan konek yang
+  // masih berulang (mis. Wi-Fi tersimpan tidak ada di lokasi ini). Selama
+  // ESP masih mencoba menyambung, scan gagal atau hasilnya kosong, dan itu
+  // membuat Wi-Fi baru tidak bisa dipilih dari aplikasi.
+  reconnectAfterScan = true;
+  WiFi.mode(WIFI_STA);
+  WiFi.disconnect(false, false);
+  delay(150);
 
   const int16_t currentScan = WiFi.scanComplete();
   if (currentScan == WIFI_SCAN_RUNNING)
@@ -68,8 +71,22 @@ bool WifiScanner::startScan()
   scanFinished = false;
   scanFailed = false;
 
-  if (WiFi.scanNetworks(true, true) == WIFI_SCAN_FAILED)
+  int16_t started = WiFi.scanNetworks(true, true);
+
+  if (started == WIFI_SCAN_FAILED)
   {
+    // Coba sekali lagi dengan mematikan radio Wi-Fi sebentar.
+    Serial.println("WifiScanner: scan gagal dimulai, mencoba ulang");
+    WiFi.disconnect(true, false);
+    delay(200);
+    WiFi.mode(WIFI_STA);
+    delay(100);
+    started = WiFi.scanNetworks(true, true);
+  }
+
+  if (started == WIFI_SCAN_FAILED)
+  {
+    Serial.println("WifiScanner: scan tetap gagal dimulai");
     if (reconnectAfterScan)
     {
       WiFi.reconnect();
@@ -104,12 +121,14 @@ void WifiScanner::update()
 
   if (result < 0)
   {
+    Serial.printf("WifiScanner: scan gagal, kode=%d\n", result);
     scanResults = 0;
     scanFailed = true;
     scanFinished = true;
     return;
   }
 
+  Serial.printf("WifiScanner: scan selesai, %d jaringan\n", result);
   scanResults = result;
   nextResult = 0;
   scanFinished = true;
