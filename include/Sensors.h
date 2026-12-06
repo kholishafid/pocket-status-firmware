@@ -30,6 +30,7 @@ struct PulseData
   float spo2 = 0.0f;
 
   uint8_t progress = 0;          // 0-100, kemajuan pengukuran awal
+  uint8_t quality = 0;           // 0-100, kualitas sinyal denyut
   unsigned long lastBeatMs = 0;  // millis() saat detak terakhir terdeteksi
 
   uint16_t waveCount = 0;        // jumlah titik valid (terlama -> terbaru)
@@ -43,6 +44,9 @@ bool initSensors();
 // LED MAX30102 mati saat tidak dipakai).
 void setIrTempActive(bool active);
 void setPulseActive(bool active);
+
+// Ulangi pengukuran denyut dari awal (dipakai mode "Ukur sekarang").
+void restartPulseMeasurement();
 
 // Ambil salinan data terbaru (aman dipanggil dari loop()).
 bool getIrTempData(IrTempData &out);

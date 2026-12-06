@@ -11,6 +11,10 @@
 String incomingSsid = "";
 String incomingPassword = "";
 String incomingTemplate = "";
+String incomingTemplateMask = "";
+volatile bool templatesRequested = false;
+volatile bool measureStartRequested = false;
+volatile bool measureCancelRequested = false;
 
 namespace
 {
@@ -45,6 +49,10 @@ unsigned long lastCommandPoll = 0;
 uint32_t scanId = 0;
 bool scanSessionActive = false;
 int16_t sentNetworkCount = 0;
+
+// Live Monitor: dikendalikan aplikasi lewat perintah set_live / get_live.
+volatile bool liveMonitorOn = false;
+volatile bool liveStateDirty = false;
 
 bool notificationsEnabled(NimBLECharacteristic *characteristic)
 {
@@ -161,6 +169,31 @@ public:
         currentAdm4 = doc["adm4"].as<String>();
         pendingCommand = PendingCommand::SET_LOCATION;
       }
+      else if (action == "start_measure") {
+        measureStartRequested = true;
+      }
+      else if (action == "cancel_measure") {
+        measureCancelRequested = true;
+      }
+      else if (action == "set_live") {
+        liveMonitorOn = doc["on"] | false;
+        liveStateDirty = true;
+      }
+      else if (action == "get_live") {
+        liveStateDirty = true;
+      }
+      else if (action == "set_templates") {
+        String csv = "";
+        JsonArray list = doc["enabled"].as<JsonArray>();
+        for (JsonVariant item : list) {
+          if (csv.length() > 0) csv += ",";
+          csv += item.as<String>();
+        }
+        incomingTemplateMask = csv.length() > 0 ? csv : String("-");
+      }
+      else if (action == "get_templates") {
+        templatesRequested = true;
+      }
       else if (action == "scan_wifi") pendingCommand = PendingCommand::SCAN_WIFI;
       else if (action == "get_status") pendingCommand = PendingCommand::GET_STATUS;
       else pendingCommand = PendingCommand::UNKNOWN;
@@ -211,6 +244,20 @@ void sendScanComplete(int16_t total)
   document["event"] = "scan_complete";
   document["scan_id"] = scanId;
   document["total"] = total;
+  sendEvent(document);
+}
+
+void processLiveState()
+{
+  if (!liveStateDirty)
+  {
+    return;
+  }
+  liveStateDirty = false;
+
+  JsonDocument document;
+  document["event"] = "live_state";
+  document["on"] = (bool)liveMonitorOn;
   sendEvent(document);
 }
 
@@ -324,6 +371,44 @@ void notifyWifiChange(
   sendEvent(document);
 }
 
+bool isLiveMonitorOn()
+{
+  return liveMonitorOn;
+}
+
+bool bleSendJson(const String &payload)
+{
+  return sendRawData(payload);
+}
+
+void notifyTemplates(const String &enabledCsv, const char *currentName)
+{
+  JsonDocument document;
+  document["event"] = "templates";
+
+  JsonArray list = document["enabled"].to<JsonArray>();
+  int start = 0;
+  while (start <= (int)enabledCsv.length())
+  {
+    const int comma = enabledCsv.indexOf(',', start);
+    const String item = (comma < 0)
+                            ? enabledCsv.substring(start)
+                            : enabledCsv.substring(start, comma);
+    if (item.length() > 0)
+    {
+      list.add(item);
+    }
+    if (comma < 0)
+    {
+      break;
+    }
+    start = comma + 1;
+  }
+
+  document["current"] = currentName;
+  sendEvent(document);
+}
+
 void initBleDebug()
 {
   esp_bt_controller_mem_release(ESP_BT_MODE_CLASSIC_BT);
@@ -373,6 +458,7 @@ void initBleDebug()
 
 void updateBleDebug(WifiScanner &wifiScanner)
 {
+  processLiveState();
   processCommand(wifiScanner);
 
   const unsigned long now = millis();

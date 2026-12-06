@@ -79,6 +79,14 @@ bool fingerNow = false;
 unsigned long fingerLostAt = 0;
 uint32_t fingerSamples = 0;
 
+float piLocal = 0.0f;       // kekuatan denyut (AC/DC) jendela terakhir
+uint8_t qualityLocal = 0;   // 0-100
+bool saturatedNow = false;
+
+uint8_t ledCurrent = PULSE_LED_CURRENT;
+unsigned long lastGainAdjust = 0;
+volatile bool pulseResetRequested = false;
+
 struct Lock
 {
   Lock() { xSemaphoreTake(dataMutex, portMAX_DELAY); }
@@ -161,13 +169,71 @@ void readIrTemp(unsigned long now)
 // DETAK JANTUNG + SpO2 (MAX30102)
 // ---------------------------------------------------------------------------
 
+void setLed(uint8_t value)
+{
+  particleSensor.setPulseAmplitudeRed(value);
+  particleSensor.setPulseAmplitudeIR(value);
+  ledCurrent = value;
+}
+
+// Buang akumulator AC/DC (dipakai setelah arus LED berubah).
+void resetSpo2Window()
+{
+  sumSqRed = 0.0;
+  sumSqIr = 0.0;
+  sumDcRed = 0.0;
+  sumDcIr = 0.0;
+  windowSamples = 0;
+  dcInit = false;
+  warmup = DC_WARMUP_SAMPLES / 2;
+}
+
+// Jaga level DC IR di rentang yang sehat: turunkan arus kalau mentok,
+// naikkan kalau terlalu lemah. Maksimal sekali tiap 1,5 detik.
+void maybeAdjustGain(unsigned long now)
+{
+  if (!PULSE_AUTO_GAIN || now - lastGainAdjust < 1500UL)
+  {
+    return;
+  }
+
+  uint8_t next = ledCurrent;
+  if (saturatedNow || dcIr > PULSE_DC_HIGH)
+  {
+    next = (uint8_t)(ledCurrent * 4 / 5);       // turun ~20%
+  }
+  else if (dcIr < PULSE_DC_LOW)
+  {
+    next = (uint8_t)(ledCurrent * 5 / 4 + 1);   // naik ~25%
+  }
+  else
+  {
+    return;
+  }
+
+  if (next < PULSE_LED_MIN) next = PULSE_LED_MIN;
+  if (next > PULSE_LED_MAX) next = PULSE_LED_MAX;
+
+  lastGainAdjust = now;
+  if (next == ledCurrent)
+  {
+    return; // sudah di batas
+  }
+
+  setLed(next);
+  resetSpo2Window();
+}
+
 void publishPulseStatus()
 {
   Lock lock;
   pulseData.fingerPresent = fingerNow;
-  pulseData.bpmValid = bpmValidLocal;
+  pulseData.quality = qualityLocal;
+  pulseData.bpmValid =
+      bpmValidLocal && qualityLocal >= PULSE_MIN_QUALITY_BPM;
   pulseData.bpm = bpmLocal;
-  pulseData.spo2Valid = spo2Have && bpmValidLocal;
+  pulseData.spo2Valid = spo2Have && bpmValidLocal &&
+                        qualityLocal >= PULSE_MIN_QUALITY_SPO2;
   pulseData.spo2 = spo2Local;
 
   uint32_t progress = fingerSamples * 100UL / 400UL; // ±4 detik
@@ -180,12 +246,21 @@ void publishPulseStatus()
 
 void resetPulseMeasurement()
 {
+  if (ledCurrent != PULSE_LED_CURRENT)
+  {
+    setLed(PULSE_LED_CURRENT); // mulai lagi dari arus bawaan
+  }
+  lastGainAdjust = 0;
+
   memset(rates, 0, sizeof(rates));
   rateSpot = 0;
   beatCount = 0;
   lastBeat = 0;
   bpmLocal = 0.0f;
   bpmValidLocal = false;
+  piLocal = 0.0f;
+  qualityLocal = 0;
+  saturatedNow = false;
 
   dcInit = false;
   warmup = DC_WARMUP_SAMPLES;
@@ -214,6 +289,7 @@ void resetPulseMeasurement()
   pulseData.spo2Valid = false;
   pulseData.spo2 = 0.0f;
   pulseData.progress = 0;
+  pulseData.quality = 0;
   pulseData.lastBeatMs = 0;
   pulseData.irRaw = 0;
   pulseData.waveCount = 0;
@@ -238,6 +314,52 @@ void addSpo2(float value)
   spo2Have = spo2Count >= 2;
 }
 
+float clamp01(float v)
+{
+  return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
+}
+
+// Skor kualitas 0-100 dari kekuatan denyut + keteraturan interval detak.
+// Heuristik sederhana: angka bukan ukuran medis, hanya penanda "sinyal bagus
+// atau sedang terganggu gerakan".
+void updateQuality()
+{
+  if (saturatedNow)
+  {
+    qualityLocal = 0;
+    return;
+  }
+
+  const float piScore =
+      clamp01((piLocal - PULSE_PI_MIN) / (PULSE_PI_GOOD - PULSE_PI_MIN));
+
+  float regScore = 0.0f;
+  if (beatCount >= 3)
+  {
+    const uint8_t n = (beatCount < RATE_SIZE) ? beatCount : RATE_SIZE;
+
+    float mean = 0.0f;
+    for (uint8_t i = 0; i < n; i++)
+    {
+      mean += rates[i];
+    }
+    mean /= n;
+
+    float var = 0.0f;
+    for (uint8_t i = 0; i < n; i++)
+    {
+      const float diff = rates[i] - mean;
+      var += diff * diff;
+    }
+    var /= n;
+
+    const float cv = (mean > 0.0f) ? sqrtf(var) / mean : 1.0f;
+    regScore = clamp01(1.0f - (cv - 0.05f) / 0.20f);
+  }
+
+  qualityLocal = (uint8_t)(100.0f * (0.5f * piScore + 0.5f * regScore));
+}
+
 // Estimasi SpO2 dengan rasio AC/DC merah vs IR (ratio-of-ratios),
 // memakai kurva empiris umum untuk MAX30102. Ini perkiraan kasar,
 // bukan hasil terkalibrasi.
@@ -248,6 +370,7 @@ void evaluateSpo2Window()
   const float rmsIr = sqrtf((float)(sumSqIr / n));
   const float meanRed = (float)(sumDcRed / n);
   const float meanIr = (float)(sumDcIr / n);
+  piLocal = (meanIr > 0.0f) ? (rmsIr / meanIr) : 0.0f;
 
   if (meanRed > 1000.0f && meanIr > 1000.0f &&
       rmsRed > 0.0f && (rmsIr / meanIr) > 0.0003f)
@@ -269,6 +392,9 @@ void evaluateSpo2Window()
   sumDcRed = 0.0;
   sumDcIr = 0.0;
   windowSamples = 0;
+
+  updateQuality();
+  publishPulseStatus();
 }
 
 void pushWave(int32_t value)
@@ -288,7 +414,12 @@ void pushWave(int32_t value)
 
 void processPulseSample(uint32_t red, uint32_t ir, unsigned long now)
 {
-  const bool finger = ir > FINGER_IR_THRESHOLD;
+  // Deteksi kontak memakai IR yang dinormalkan ke arus LED bawaan,
+  // supaya tetap benar setelah auto-gain mengubah arus LED.
+  const uint32_t irNorm = (uint32_t)(
+      ((uint64_t)ir * PULSE_LED_CURRENT) / (ledCurrent ? ledCurrent : 1));
+  const bool finger = irNorm > SKIN_CONTACT_IR_THRESHOLD;
+  saturatedNow = ir >= PULSE_SATURATION_IR || red >= PULSE_SATURATION_IR;
 
   if (!finger)
   {
@@ -327,6 +458,8 @@ void processPulseSample(uint32_t red, uint32_t ir, unsigned long now)
   dcIr += 0.02f * ((float)ir - dcIr);
   const float acRed = (float)red - dcRed;
   const float acIr = (float)ir - dcIr;
+
+  maybeAdjustGain(now);
 
   if (warmup > 0)
   {
@@ -369,6 +502,7 @@ void processPulseSample(uint32_t red, uint32_t ir, unsigned long now)
         }
         bpmLocal = (float)sum / count;
         bpmValidLocal = beatCount >= 3;
+        updateQuality();
       }
     }
     lastBeat = now;
@@ -453,6 +587,16 @@ void sensorTask(void *)
       readIrTemp(now);
     }
 
+    if (pulseResetRequested)
+    {
+      pulseResetRequested = false;
+      if (pulseRunning)
+      {
+        particleSensor.clearFIFO();
+        resetPulseMeasurement();
+      }
+    }
+
     if (pulseRunning)
     {
       particleSensor.check(); // baca FIFO sensor
@@ -492,7 +636,7 @@ bool initSensors()
   {
     // LED 0x3C, rata-rata 4, mode merah+IR, 400 sps mentah -> 100 sps,
     // pulse width 411 us (18 bit), rentang ADC 4096.
-    particleSensor.setup(0x3C, 4, 2, 400, 411, 4096);
+    particleSensor.setup(PULSE_LED_CURRENT, 4, 2, 400, 411, 4096);
     particleSensor.shutDown(); // hemat daya sampai template Pulse dibuka
     Serial.println("MAX30102 (MH-ET LIVE) siap.");
   }
@@ -525,6 +669,11 @@ void setIrTempActive(bool active)
 void setPulseActive(bool active)
 {
   wantPulse = active;
+}
+
+void restartPulseMeasurement()
+{
+  pulseResetRequested = true;
 }
 
 bool getIrTempData(IrTempData &out)

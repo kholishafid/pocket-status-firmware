@@ -39,5 +39,14 @@ void updateEnvironment();
 
 const EnvData &getEnvData();
 
-// Gambar template Environment (otomatis berganti halaman tiap beberapa detik).
-void drawEnvTemplate(U8G2 &display, const EnvData &env);
+// Tampilan yang tersedia. Tiap tampilan = satu template di perangkat.
+// PRESSURE berganti sendiri antara halaman tekanan dan halaman tren.
+enum class EnvView
+{
+  LIVE,
+  PRESSURE,
+  COMFORT,
+  MINMAX
+};
+
+void drawEnvTemplate(U8G2 &display, const EnvData &env, EnvView view);

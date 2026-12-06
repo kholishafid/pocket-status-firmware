@@ -5,6 +5,8 @@
 #include "Config.h"
 #include "Display.h"
 #include "Environment.h"
+#include "LiveMonitor.h"
+#include "SpotCheck.h"
 #include "Sensors.h"
 #include "Weather.h"
 #include "CatFace.h"
@@ -42,6 +44,7 @@ void setup()
   initDisplay();
   initEnvironment(); // Wire sudah aktif dari initDisplay()
   initSensors();     // Wire1: GY-906 + MH-ET LIVE (task sendiri)
+  templateController.loadEnabled(); // daftar template aktif dari NVS
   drawMessage("Connecting WiFi...");
 
   initCatFace(getDisplay());
@@ -65,6 +68,58 @@ void loop()
   {
     templateController.setTemplateByName(incomingTemplate);
     incomingTemplate = ""; // Kosongkan lagi string-nya
+  }
+
+  // --- LOGIKA TANGKAP PERINTAH BLE: DAFTAR TEMPLATE AKTIF ---
+  if (incomingTemplateMask != "")
+  {
+    const String csv = incomingTemplateMask;
+    incomingTemplateMask = "";
+
+    templateController.setEnabledFromCsv(csv);
+    notifyTemplates(
+        templateController.enabledCsv(),
+        TemplateController::nameOf(templateController.current()));
+  }
+
+  if (templatesRequested)
+  {
+    templatesRequested = false;
+    notifyTemplates(
+        templateController.enabledCsv(),
+        TemplateController::nameOf(templateController.current()));
+  }
+
+  // --- LOGIKA TANGKAP PERINTAH BLE: UKUR SEKARANG (SPOT-CHECK) ---
+  static Template prevTemplate = Template::IDLE_FACE;
+
+  if (measureStartRequested)
+  {
+    measureStartRequested = false;
+    templateController.setTemplateByName("spot"); // tampilkan layar pengukuran
+    startSpotCheck();
+    prevTemplate = Template::SPOT_CHECK;          // cegah start ganda di bawah
+  }
+
+  if (measureCancelRequested)
+  {
+    measureCancelRequested = false;
+    cancelSpotCheck();
+  }
+
+  // Masuk template "spot" (tombol atau BLE) = mulai ukur; keluar = batalkan.
+  const Template nowTemplate = templateController.current();
+  if (nowTemplate != prevTemplate)
+  {
+    if (nowTemplate == Template::SPOT_CHECK)
+    {
+      startSpotCheck();
+    }
+    if (prevTemplate == Template::SPOT_CHECK)
+    {
+      cancelSpotCheck();
+    }
+    prevTemplate = nowTemplate;
   }
 
   // --- LOGIKA TANGKAP PERINTAH BLE: GANTI WI-FI ---
@@ -139,8 +194,15 @@ void loop()
 
   // Sensor suhu IR dan denyut hanya aktif saat template-nya tampil
   // (hemat daya, LED MAX30102 mati di template lain).
-  setIrTempActive(templateController.current() == Template::IR_TEMP);
-  setPulseActive(templateController.current() == Template::PULSE);
+  // Sensor juga aktif di latar belakang saat Live Monitor dinyalakan dari aplikasi.
+  const bool live = isLiveMonitorOn();
+  const bool spot = isSpotCheckRunning();
+  setIrTempActive(
+      live || spot || templateController.current() == Template::IR_TEMP);
+  setPulseActive(
+      live || spot || templateController.current() == Template::PULSE);
+  updateLiveMonitor(); // kirim data sensor ke aplikasi tiap 1 detik
+  updateSpotCheck();   // pengukuran sekali jalan ("Ukur sekarang")
 
   // --- RENDER LAYAR ---
   if (templateController.current() == Template::IDLE_FACE)

@@ -13,7 +13,6 @@ constexpr unsigned long HISTORY_INTERVAL_MS = 10UL * 60UL * 1000UL; // 10 menit
 constexpr uint8_t HISTORY_SIZE = 19;     // 0..180 menit
 constexpr uint8_t TREND_MIN_SAMPLES = 4; // minimal ±30 menit data
 constexpr unsigned long PAGE_INTERVAL_MS = 4000UL;
-constexpr uint8_t PAGE_COUNT = 5;
 
 Adafruit_BME280 bme;
 EnvData env;
@@ -139,18 +138,22 @@ void updateTrend()
 // GAMBAR
 // ---------------------------------------------------------------------------
 
-void drawHeader(U8G2 &d, const char *title, uint8_t page)
+void drawHeader(U8G2 &d, const char *title, uint8_t page, uint8_t pageCount)
 {
   d.setFont(u8g2_font_6x10_tf);
   d.drawStr(0, 9, title);
 
-  for (uint8_t i = 0; i < PAGE_COUNT; i++)
+  // Titik indikator halaman hanya untuk tampilan yang punya >1 halaman.
+  if (pageCount > 1)
   {
-    const int x = d.getDisplayWidth() - (PAGE_COUNT - i) * 7 + 3;
-    if (i == page)
-      d.drawDisc(x, 5, 2);
-    else
-      d.drawCircle(x, 5, 1);
+    for (uint8_t i = 0; i < pageCount; i++)
+    {
+      const int x = d.getDisplayWidth() - (pageCount - i) * 7 + 3;
+      if (i == page)
+        d.drawDisc(x, 5, 2);
+      else
+        d.drawCircle(x, 5, 1);
+    }
   }
   d.drawHLine(0, 12, d.getDisplayWidth());
 }
@@ -394,7 +397,7 @@ const EnvData &getEnvData()
   return env;
 }
 
-void drawEnvTemplate(U8G2 &display, const EnvData &e)
+void drawEnvTemplate(U8G2 &display, const EnvData &e, EnvView view)
 {
   display.clearBuffer();
 
@@ -409,28 +412,37 @@ void drawEnvTemplate(U8G2 &display, const EnvData &e)
     return;
   }
 
-  const uint8_t page = (millis() / PAGE_INTERVAL_MS) % PAGE_COUNT;
-
-  switch (page)
+  switch (view)
   {
-  case 0:
-    drawHeader(display, "LINGKUNGAN", page);
+  case EnvView::LIVE:
+    drawHeader(display, "LINGKUNGAN", 0, 1);
     drawLivePage(display, e);
     break;
-  case 1:
-    drawHeader(display, "TEKANAN", page);
-    drawPressurePage(display, e);
+
+  case EnvView::PRESSURE:
+  {
+    // Berganti sendiri: halaman tekanan <-> halaman tren.
+    const uint8_t page = (millis() / PAGE_INTERVAL_MS) % 2;
+    if (page == 0)
+    {
+      drawHeader(display, "TEKANAN", 0, 2);
+      drawPressurePage(display, e);
+    }
+    else
+    {
+      drawHeader(display, "TREN 3 JAM", 1, 2);
+      drawTrendPage(display, e);
+    }
     break;
-  case 2:
-    drawHeader(display, "TREN 3 JAM", page);
-    drawTrendPage(display, e);
-    break;
-  case 3:
-    drawHeader(display, "KENYAMANAN", page);
+  }
+
+  case EnvView::COMFORT:
+    drawHeader(display, "KENYAMANAN", 0, 1);
     drawComfortPage(display, e);
     break;
-  default:
-    drawHeader(display, "MIN / MAX", page);
+
+  case EnvView::MINMAX:
+    drawHeader(display, "MIN / MAX", 0, 1);
     drawMinMaxPage(display, e);
     break;
   }

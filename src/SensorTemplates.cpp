@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include <string.h>
 #include <U8g2lib.h>
 
 #include "SensorTemplates.h"
@@ -68,7 +69,7 @@ void drawWave(U8G2 &d, const PulseData &p, int top, int bottom)
 void drawIrTempTemplate(U8G2 &d, const IrTempData &t)
 {
   d.clearBuffer();
-  drawTitle(d, "SUHU IR");
+  drawTitle(d, "SUHU KULIT");
 
   if (!t.sensorOk)
   {
@@ -100,10 +101,10 @@ void drawIrTempTemplate(U8G2 &d, const IrTempData &t)
   d.drawStr(w + 2, 26, "C");
 
   d.setFont(u8g2_font_5x8_tf);
-  d.drawStr(0, 52, "OBJEK");
+  d.drawStr(0, 52, "KULIT");
 
   // Kolom kanan: suhu ruang + puncak 8 detik terakhir.
-  d.drawStr(84, 21, "RUANG");
+  d.drawStr(84, 21, "SENSOR");
   d.setFont(u8g2_font_6x10_tf);
   snprintf(buf, sizeof(buf), "%.1fC", t.ambientTemp);
   d.drawStr(84, 32, buf);
@@ -140,10 +141,10 @@ void drawPulseTemplate(U8G2 &d, const PulseData &p)
   if (!p.fingerPresent)
   {
     d.setFont(u8g2_font_6x10_tf);
-    drawCentered(d, 32, "Letakkan jari");
-    drawCentered(d, 45, "di atas sensor");
+    drawCentered(d, 32, "Tempelkan sensor");
+    drawCentered(d, 45, "ke kulit");
     d.setFont(u8g2_font_5x8_tf);
-    drawCentered(d, 61, "Tekan ringan & diam");
+    drawCentered(d, 61, "Tahan & jangan gerak");
     d.sendBuffer();
     return;
   }
@@ -156,6 +157,8 @@ void drawPulseTemplate(U8G2 &d, const PulseData &p)
   d.setFont(u8g2_font_5x8_tf);
   d.drawStr(20, 20, "BPM");
   d.drawStr(74, 20, "SpO2");
+  snprintf(buf, sizeof(buf), "Q%u%%", (unsigned)p.quality);
+  d.drawStr(102, 20, buf);
 
   d.setFont(u8g2_font_logisoso16_tf);
   if (p.bpmValid)
@@ -182,6 +185,107 @@ void drawPulseTemplate(U8G2 &d, const PulseData &p)
   }
 
   drawWave(d, p, 47, 63);
+
+  d.sendBuffer();
+}
+
+void drawSpotCheckTemplate(U8G2 &d, const SpotStatus &s)
+{
+  d.clearBuffer();
+  char buf[28];
+
+  switch (s.state)
+  {
+  case SpotState::IDLE:
+    drawTitle(d, "UKUR");
+    d.setFont(u8g2_font_6x10_tf);
+    drawCentered(d, 32, "Siap mengukur");
+    d.setFont(u8g2_font_5x8_tf);
+    drawCentered(d, 48, "Mulai dari aplikasi");
+    break;
+
+  case SpotState::WAIT_CONTACT:
+    drawTitle(d, "UKUR");
+    d.setFont(u8g2_font_6x10_tf);
+    drawCentered(d, 32, "Tempelkan ibu jari");
+    drawCentered(d, 45, "pada sensor");
+    d.setFont(u8g2_font_5x8_tf);
+    drawCentered(d, 61, "Menunggu kontak...");
+    break;
+
+  case SpotState::MEASURING:
+  {
+    drawTitle(d, "MENGUKUR");
+    drawHeart(d, 8, 26, (millis() / 400) % 2 == 0);
+
+    d.setFont(u8g2_font_5x8_tf);
+    d.drawStr(20, 21, "BPM");
+    snprintf(buf, sizeof(buf), "Q%u%%", (unsigned)s.quality);
+    d.drawStr(102, 21, buf);
+
+    d.setFont(u8g2_font_logisoso16_tf);
+    if (s.liveBpm > 0)
+      snprintf(buf, sizeof(buf), "%d", s.liveBpm);
+    else
+      snprintf(buf, sizeof(buf), "--");
+    d.drawStr(20, 40, buf);
+
+    d.drawFrame(0, 46, d.getDisplayWidth(), 8);
+    d.drawBox(2, 48, ((d.getDisplayWidth() - 4) * s.progress) / 100, 4);
+
+    d.setFont(u8g2_font_5x8_tf);
+    snprintf(buf, sizeof(buf), "Tahan, sisa maks %us", (unsigned)s.secondsLeft);
+    drawCentered(d, 63, buf);
+    break;
+  }
+
+  case SpotState::DONE:
+  {
+    drawTitle(d, "HASIL");
+
+    d.setFont(u8g2_font_logisoso24_tf);
+    if (s.bpm > 0)
+      snprintf(buf, sizeof(buf), "%d", s.bpm);
+    else
+      snprintf(buf, sizeof(buf), "--");
+    d.drawStr(0, 44, buf);
+
+    d.setFont(u8g2_font_5x8_tf);
+    d.drawStr(0, 53, "BPM");
+
+    d.drawStr(78, 24, "SpO2 est");
+    d.setFont(u8g2_font_logisoso16_tf);
+    if (s.spo2 > 0)
+      snprintf(buf, sizeof(buf), "%d%%", s.spo2);
+    else
+      snprintf(buf, sizeof(buf), "--");
+    d.drawStr(78, 42, buf);
+
+    d.setFont(u8g2_font_5x8_tf);
+    snprintf(buf, sizeof(buf), "Q%u%%", (unsigned)s.resultQuality);
+    d.drawStr(78, 53, buf);
+
+    d.setFont(u8g2_font_6x10_tf);
+    if (s.hasSkin)
+      snprintf(buf, sizeof(buf), "Kulit %.1f C", s.skinTemp);
+    else
+      snprintf(buf, sizeof(buf), "Kulit --");
+    drawCentered(d, 63, buf);
+    break;
+  }
+
+  case SpotState::FAILED:
+    drawTitle(d, "GAGAL");
+    d.setFont(u8g2_font_6x10_tf);
+    if (strcmp(s.failReason, "no_contact") == 0)
+      drawCentered(d, 30, "Jari tidak terdeteksi");
+    else
+      drawCentered(d, 30, "Sinyal terlalu lemah");
+    d.setFont(u8g2_font_5x8_tf);
+    drawCentered(d, 46, "Tempelkan lebih pas,");
+    drawCentered(d, 57, "lalu ukur ulang");
+    break;
+  }
 
   d.sendBuffer();
 }

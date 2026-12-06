@@ -14,3 +14,26 @@ void notifyWifiChange(
     const char *state,
     const String &ssid,
     const String &previousSsid);
+
+// --- Live Monitor & daftar template (perintah dari aplikasi) ---
+
+// Diisi saat aplikasi mengirim set_templates (CSV nama template, atau "-"
+// kalau daftar kosong). main.cpp mengambil lalu mengosongkannya lagi.
+extern String incomingTemplateMask;
+
+// true saat aplikasi meminta daftar template (get_templates).
+extern volatile bool templatesRequested;
+
+// Perintah "Ukur sekarang" dari aplikasi (start_measure / cancel_measure).
+// main.cpp mengambil lalu mengosongkannya lagi.
+extern volatile bool measureStartRequested;
+extern volatile bool measureCancelRequested;
+
+// true selama aplikasi menyalakan Live Monitor (set_live).
+bool isLiveMonitorOn();
+
+// Kirim daftar template aktif + template yang sedang tampil ke aplikasi.
+void notifyTemplates(const String &enabledCsv, const char *currentName);
+
+// Kirim JSON mentah lewat notify tanpa event error kalau MTU kecil.
+bool bleSendJson(const String &payload);
