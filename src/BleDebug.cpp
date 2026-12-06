@@ -418,6 +418,7 @@ void initBleDebug()
   NimBLEDevice::setMTU(517);
 
   NimBLEServer *server = NimBLEDevice::createServer();
+  server->advertiseOnDisconnect(true);
   NimBLEService *service = server->createService(BLE_SERVICE_UUID);
 
   commandCharacteristic = service->createCharacteristic(

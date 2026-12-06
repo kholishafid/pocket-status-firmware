@@ -1,7 +1,7 @@
 #pragma once
 
-#define WIFI_SSID     "Diklat"      // Nanti ini bisa dioverride via BLE
-#define WIFI_PASSWORD "diklat2025"
+#define WIFI_SSID     "Androida"      // Nanti ini bisa dioverride via BLE
+#define WIFI_PASSWORD "qwerty12az"
 
 // Tambahkan endpoint API Cloudflare lu di sini
 #define CLOUDFLARE_API_URL "https://pocket-status-api.iwanfaiber1.workers.dev"
