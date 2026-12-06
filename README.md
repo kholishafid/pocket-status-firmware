@@ -22,6 +22,13 @@ Install the U8g2 library through the PlatformIO Library Manager or Arduino IDE L
 5. Upload the firmware to the board.
 6. Open the Serial Monitor to inspect startup messages and debug network connectivity.
 
+## Startup Display
+
+On boot, the display shows a greeting while Wi-Fi and network time are being
+checked. It switches to the clock after at least 2.5 seconds once time is
+available; otherwise it stays on the greeting and reports Wi-Fi or time-sync
+status.
+
 ## BLE Template Mode
 
 The template mode is stored on the device and defaults to manual on existing

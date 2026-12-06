@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include <WiFi.h>
+#include <time.h>
 
 #include "BleDebug.h"
 #include "Config.h"
@@ -35,6 +36,116 @@ static TemplateController templateController(
     financePage,
     sholatData);
 
+namespace
+{
+constexpr unsigned long STARTUP_GREETING_DURATION_MS = 2500UL;
+constexpr unsigned long STARTUP_TIME_SYNC_TIMEOUT_MS = 15000UL;
+constexpr unsigned long STARTUP_TIME_CHECK_INTERVAL_MS = 500UL;
+
+enum class StartupScreenStatus
+{
+  STARTING,
+  CONNECTING_WIFI,
+  WIFI_CONNECTED,
+  SYNCING_TIME,
+  NO_WIFI,
+  NO_INTERNET
+};
+
+bool startupGreetingActive = true;
+bool startupWifiConnected = false;
+unsigned long startupGreetingStartedAt = 0;
+unsigned long startupTimeSyncStartedAt = 0;
+unsigned long lastStartupTimeCheck = 0;
+StartupScreenStatus startupScreenStatus = StartupScreenStatus::STARTING;
+
+void setStartupScreenStatus(StartupScreenStatus status)
+{
+  if (startupScreenStatus == status)
+  {
+    return;
+  }
+
+  startupScreenStatus = status;
+  const char *message = "";
+  switch (status)
+  {
+  case StartupScreenStatus::STARTING:
+    message = "Starting...";
+    break;
+  case StartupScreenStatus::CONNECTING_WIFI:
+    message = "Connecting Wi-Fi...";
+    break;
+  case StartupScreenStatus::WIFI_CONNECTED:
+    message = "Wi-Fi connected";
+    break;
+  case StartupScreenStatus::SYNCING_TIME:
+    message = "Syncing clock...";
+    break;
+  case StartupScreenStatus::NO_WIFI:
+    message = "No Wi-Fi connection";
+    break;
+  case StartupScreenStatus::NO_INTERNET:
+    message = "No internet / time";
+    break;
+  }
+  drawStartupGreeting(message);
+}
+
+void updateStartupGreeting()
+{
+  if (!startupGreetingActive)
+  {
+    return;
+  }
+
+  const unsigned long now = millis();
+  if (now - lastStartupTimeCheck < STARTUP_TIME_CHECK_INTERVAL_MS)
+  {
+    return;
+  }
+  lastStartupTimeCheck = now;
+
+  if (WiFi.status() != WL_CONNECTED)
+  {
+    startupWifiConnected = false;
+    setStartupScreenStatus(StartupScreenStatus::NO_WIFI);
+    return;
+  }
+
+  if (!startupWifiConnected)
+  {
+    startupWifiConnected = true;
+    startupTimeSyncStartedAt = now;
+  }
+
+  struct tm timeInfo;
+  if (getLocalTime(&timeInfo, 10))
+  {
+    if (now - startupGreetingStartedAt >= STARTUP_GREETING_DURATION_MS)
+    {
+      startupGreetingActive = false;
+      templateController.setTemplateByName("clock");
+      templateController.render();
+      lastDisplayUpdate = millis();
+      return;
+    }
+
+    setStartupScreenStatus(StartupScreenStatus::WIFI_CONNECTED);
+    return;
+  }
+
+  if (now - startupTimeSyncStartedAt >= STARTUP_TIME_SYNC_TIMEOUT_MS)
+  {
+    setStartupScreenStatus(StartupScreenStatus::NO_INTERNET);
+  }
+  else
+  {
+    setStartupScreenStatus(StartupScreenStatus::SYNCING_TIME);
+  }
+}
+} // namespace
+
 void setup()
 {
   Serial.begin(115200);
@@ -42,10 +153,10 @@ void setup()
   pinMode(BUTTON_PIN, INPUT_PULLUP);
 
   initDisplay();
+  drawStartupGreeting("Starting...");
   initEnvironment(); // Wire sudah aktif dari initDisplay()
   initSensors();     // Wire1: GY-906 + MH-ET LIVE (task sendiri)
   templateController.loadEnabled(); // daftar template aktif dari NVS
-  drawMessage("Connecting WiFi...");
 
   initCatFace(getDisplay());
 
@@ -53,15 +164,27 @@ void setup()
   // walaupun koneksi Wi-Fi saat boot gagal.
   initBleDebug();
 
-  connectWifi();
-
-  templateController.render();
+  startupGreetingStartedAt = millis();
+  setStartupScreenStatus(StartupScreenStatus::CONNECTING_WIFI);
+  if (connectWifi())
+  {
+    startupWifiConnected = true;
+    startupTimeSyncStartedAt = millis();
+    setStartupScreenStatus(StartupScreenStatus::SYNCING_TIME);
+  }
+  else
+  {
+    setStartupScreenStatus(StartupScreenStatus::NO_WIFI);
+  }
 }
 
 void loop()
 {
-  templateController.handleButton();
-  templateController.updateData();
+  if (!startupGreetingActive)
+  {
+    templateController.handleButton();
+    templateController.updateData();
+  }
 
   // --- LOGIKA TANGKAP PERINTAH BLE: GANTI TEMPLATE ---
   if (incomingTemplate != "") 
@@ -219,7 +342,11 @@ void loop()
   updateSpotCheck();   // pengukuran sekali jalan ("Ukur sekarang")
 
   // --- RENDER LAYAR ---
-  if (templateController.current() == Template::IDLE_FACE)
+  if (startupGreetingActive)
+  {
+    updateStartupGreeting();
+  }
+  else if (templateController.current() == Template::IDLE_FACE)
   {
     updateCatFace();
   }

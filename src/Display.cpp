@@ -124,6 +124,23 @@ void drawMessage(const char *message)
     oled.sendBuffer();
 }
 
+void drawStartupGreeting(const char *status)
+{
+    oled.clearBuffer();
+
+    const char *greeting = "Halo!";
+    oled.setFont(u8g2_font_9x18B_tf);
+    const int greetingX =
+        (oled.getDisplayWidth() - oled.getStrWidth(greeting)) / 2;
+    oled.drawStr(greetingX, 25, greeting);
+
+    oled.setFont(u8g2_font_6x10_tf);
+    const int statusX =
+        (oled.getDisplayWidth() - oled.getStrWidth(status)) / 2;
+    oled.drawStr(statusX, 48, status);
+    oled.sendBuffer();
+}
+
 U8G2 &getDisplay()
 {
     return oled;

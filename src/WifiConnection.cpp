@@ -84,6 +84,7 @@ bool connectWifi()
   if (WiFi.status() != WL_CONNECTED)
   {
     Serial.println("Wi-Fi connection failed");
+    syncTime();
     return false;
   }
 
