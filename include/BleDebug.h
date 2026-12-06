@@ -29,11 +29,17 @@ extern volatile bool templatesRequested;
 extern volatile bool measureStartRequested;
 extern volatile bool measureCancelRequested;
 
+// Mode perpindahan template yang dikirim dari aplikasi.
+extern volatile bool templateModeRequested;
+extern volatile bool requestedTemplateAutoAdvance;
+extern volatile bool templateModeQueryRequested;
+
 // true selama aplikasi menyalakan Live Monitor (set_live).
 bool isLiveMonitorOn();
 
 // Kirim daftar template aktif + template yang sedang tampil ke aplikasi.
 void notifyTemplates(const String &enabledCsv, const char *currentName);
+void notifyTemplateMode(bool autoAdvanceEnabled);
 
 // Kirim JSON mentah lewat notify tanpa event error kalau MTU kecil.
 bool bleSendJson(const String &payload);

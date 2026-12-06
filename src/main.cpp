@@ -90,6 +90,20 @@ void loop()
         TemplateController::nameOf(templateController.current()));
   }
 
+  if (templateModeRequested)
+  {
+    const bool enabled = requestedTemplateAutoAdvance;
+    templateModeRequested = false;
+    templateController.setAutoAdvanceEnabled(enabled);
+    notifyTemplateMode(templateController.autoAdvanceEnabled());
+  }
+
+  if (templateModeQueryRequested)
+  {
+    templateModeQueryRequested = false;
+    notifyTemplateMode(templateController.autoAdvanceEnabled());
+  }
+
   // --- LOGIKA TANGKAP PERINTAH BLE: UKUR SEKARANG (SPOT-CHECK) ---
   static Template prevTemplate = Template::IDLE_FACE;
 
