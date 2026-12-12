@@ -89,7 +89,9 @@ void setStartupScreenStatus(StartupScreenStatus status)
     message = "No internet / time";
     break;
   }
+  lockWireBus();
   drawStartupGreeting(message);
+  unlockWireBus();
 }
 
 void updateStartupGreeting()
@@ -127,6 +129,7 @@ void updateStartupGreeting()
       startupGreetingActive = false;
       templateController.setTemplateByName("clock");
       templateController.render();
+      templateController.consumeTemplateChanged();
       lastDisplayUpdate = millis();
       return;
     }
@@ -150,12 +153,16 @@ void setup()
 {
   Serial.begin(115200);
 
-  pinMode(BUTTON_PIN, INPUT_PULLUP);
+  // Tombol ditekan = LOW (sambungan ke GND), lepas = HIGH (internal pull-up).
+  pinMode(BUTTON_NEXT_PIN, INPUT_PULLUP);
+  pinMode(BUTTON_PREV_PIN, INPUT_PULLUP);
+  Serial.printf("[BTN] NEXT GPIO%d state=%d (1=lepas, 0=ditekan)\n", BUTTON_NEXT_PIN, digitalRead(BUTTON_NEXT_PIN));
+  Serial.printf("[BTN] PREV GPIO%d state=%d (1=lepas, 0=ditekan)\n", BUTTON_PREV_PIN, digitalRead(BUTTON_PREV_PIN));
 
   initDisplay();
   drawStartupGreeting("Starting...");
-  initEnvironment(); // Wire sudah aktif dari initDisplay()
-  initSensors();     // Wire1: GY-906 + MH-ET LIVE (task sendiri)
+  initSensors();     // Wire1 (D32/D33): GY-906 + BME280, MAX30102 di Wire (D21/D22)
+  initEnvironment(); // BME280 di Wire1 (sudah di-init oleh initSensors)
   templateController.loadEnabled(); // daftar template aktif dari NVS
 
   initCatFace(getDisplay());
@@ -183,7 +190,6 @@ void loop()
   if (!startupGreetingActive)
   {
     templateController.handleButton();
-    templateController.updateData();
   }
 
   // --- LOGIKA TANGKAP PERINTAH BLE: GANTI TEMPLATE ---
@@ -257,6 +263,32 @@ void loop()
       cancelSpotCheck();
     }
     prevTemplate = nowTemplate;
+  }
+
+  // --- GAMBAR TEMPLATE BARU SEKARANG, SEBELUM FETCH DATA ---
+  // Request jaringan memblokir loop, jadi layar baru harus digambar lebih
+  // dulu. Kalau data belum ada, tampilkan loading; kalau data lama masih ada,
+  // langsung tampilkan data tersebut tanpa loading.
+  if (!startupGreetingActive && templateController.consumeTemplateChanged())
+  {
+    lockWireBus();
+    if (templateController.currentNeedsLoading())
+    {
+      templateController.renderLoading();
+    }
+    else
+    {
+      templateController.render();
+    }
+    unlockWireBus();
+    lastDisplayUpdate = millis();
+  }
+
+  // --- AMBIL DATA BERKALA (SETELAH LAYAR BARU TAMPIL) ---
+  if (!startupGreetingActive && templateController.updateData())
+  {
+    // Data baru selesai diambil: paksa render pada blok render di bawah.
+    lastDisplayUpdate = 0;
   }
 
   // --- LOGIKA TANGKAP PERINTAH BLE: GANTI WI-FI ---
@@ -344,16 +376,22 @@ void loop()
   // --- RENDER LAYAR ---
   if (startupGreetingActive)
   {
+    lockWireBus();
     updateStartupGreeting();
+    unlockWireBus();
   }
   else if (templateController.current() == Template::IDLE_FACE)
   {
+    lockWireBus();
     updateCatFace();
+    unlockWireBus();
   }
   else if (millis() - lastDisplayUpdate >= templateController.renderIntervalMs())
   {
     lastDisplayUpdate = millis();
+    lockWireBus();
     templateController.render();
+    unlockWireBus();
   }
 
   updateBleDebug(wifiScanner);

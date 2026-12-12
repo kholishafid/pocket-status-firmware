@@ -51,3 +51,13 @@ void restartPulseMeasurement();
 // Ambil salinan data terbaru (aman dipanggil dari loop()).
 bool getIrTempData(IrTempData &out);
 bool getPulseData(PulseData &out);
+
+// Kunci bus I2C Wire1 (D32/D33) saat akses dari luar task sensor,
+// mis. pembacaan BME280 di loop utama. Task sensor mengunci sendiri.
+void lockWire1Bus();
+void unlockWire1Bus();
+
+// Kunci bus I2C Wire (D21/D22) saat akses sensor di bus OLED (MAX30102)
+// agar tidak bentrok dengan render OLED.
+void lockWireBus();
+void unlockWireBus();

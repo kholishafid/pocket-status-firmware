@@ -13,6 +13,7 @@ void drawClock(
 
 void drawWeather(const WeatherData& weather);
 void drawMessage(const char* message);
+void drawLoading(const char* message);
 void drawStartupGreeting(const char* status);
 
 U8G2& getDisplay();

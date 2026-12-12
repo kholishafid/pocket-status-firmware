@@ -32,11 +32,20 @@ public:
       SholatData &sholat);
 
   void handleButton();
-  void updateData();
+  bool updateData(); // true kalau baru melakukan request data
   void render();
+  void renderLoading();
   unsigned long renderIntervalMs() const;
   Template current() const;
   void setTemplateByName(const String& templateName);
+
+  // true sekali setelah template berubah (tombol, BLE, atau auto-advance),
+  // supaya layar baru bisa langsung digambar sebelum request jaringan.
+  bool consumeTemplateChanged();
+
+  // true kalau template aktif butuh data jaringan yang belum tersedia dan
+  // sudah waktunya diambil. Dipakai untuk menampilkan layar loading.
+  bool currentNeedsLoading() const;
 
   // Nama template yang dipakai aplikasi (clock, weather, environment, ...).
   static const char *nameOf(Template t);
@@ -50,9 +59,19 @@ public:
   bool autoAdvanceEnabled() const;
 
 private:
+  struct ButtonState
+  {
+    bool lastReading = HIGH;
+    bool stableState = HIGH;
+    unsigned long lastDebounceTime = 0;
+  };
+
+  bool dataFetchDue(unsigned long lastUpdate) const;
   void saveEnabled();
   void saveAutoAdvanceEnabled();
   Template nextEnabled(Template from, bool skipSpotCheck = false) const;
+  Template prevEnabled(Template from, bool skipSpotCheck = false) const;
+  void handleButtonPin(int pin, ButtonState &state, bool next);
 
   WeatherData &weather_;
   FinanceData &finance_;
@@ -60,11 +79,11 @@ private:
   SholatData &sholat_;
 
   Template currentTemplate_ = Template::IDLE_FACE;
+  bool templateChanged_ = false;
   uint16_t enabledMask_ = 0xFFFF;
   bool autoAdvanceEnabled_ = false;
-  bool lastReading_ = HIGH;
-  bool stableButtonState_ = HIGH;
-  unsigned long lastDebounceTime_ = 0;
+  ButtonState nextButton_;
+  ButtonState prevButton_;
   unsigned long lastAutoAdvance_ = 0;
   unsigned long lastWeatherUpdate_ = 0;
   unsigned long lastFinanceUpdate_ = 0;

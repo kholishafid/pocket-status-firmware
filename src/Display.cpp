@@ -124,6 +124,27 @@ void drawMessage(const char *message)
     oled.sendBuffer();
 }
 
+void drawLoading(const char *message)
+{
+    oled.clearBuffer();
+
+    oled.setFont(u8g2_font_6x10_tf);
+    const int messageX =
+        (oled.getDisplayWidth() - oled.getStrWidth(message)) / 2;
+    oled.drawStr(messageX, 28, message);
+
+    // Bar sederhana sebagai indikator proses. Animasi tidak memungkinkan
+    // selama request jaringan masih memblokir loop utama.
+    const int barX = 24;
+    const int barY = 38;
+    const int barWidth = 80;
+    const int barHeight = 8;
+    oled.drawFrame(barX, barY, barWidth, barHeight);
+    oled.drawBox(barX + 2, barY + 2, (barWidth - 4) / 3, barHeight - 4);
+
+    oled.sendBuffer();
+}
+
 void drawStartupGreeting(const char *status)
 {
     oled.clearBuffer();
