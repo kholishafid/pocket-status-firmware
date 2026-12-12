@@ -2,8 +2,8 @@
 
 #include <Arduino.h>
 
-// Bus I2C ke-2 (Wire1): GY-906 (MLX90614) + MH-ET LIVE (MAX30102).
-// Bus 1 (Wire, D21/D22) tetap untuk OLED + BME280.
+// Bus I2C ke-2 (Wire1, D32/D33): GY-906 (MLX90614) + BME280.
+// Bus 1 (Wire, D21/D22): OLED + MH-ET LIVE (MAX30102).
 constexpr int SENSOR_BUS2_SDA = 32;
 constexpr int SENSOR_BUS2_SCL = 33;
 

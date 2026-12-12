@@ -14,9 +14,10 @@
 #include "SensorConfig.h"
 #include "Sensors.h"
 
-// Satu task FreeRTOS memiliki seluruh akses ke Wire1. Alasannya: MAX30102
+// Satu task FreeRTOS membaca sensor secara periodik. Alasannya: MAX30102
 // harus dibaca terus-menerus (FIFO-nya cuma 32 sampel ~0,3 detik), sementara
 // loop() sering terblokir fetch HTTP hingga beberapa detik.
+// Wire1 (D32/D33) dipakai bersama BME280 (loop utama) sehingga aksesnya dikunci.
 
 namespace
 {
@@ -41,6 +42,8 @@ volatile bool wantIr = false;
 volatile bool wantPulse = false;
 
 SemaphoreHandle_t dataMutex = nullptr;
+SemaphoreHandle_t wire1BusMutex = nullptr;
+SemaphoreHandle_t wireBusMutex = nullptr;
 IrTempData irData;
 PulseData pulseData;
 
@@ -93,6 +96,42 @@ struct Lock
   ~Lock() { xSemaphoreGive(dataMutex); }
 };
 
+struct Wire1Lock
+{
+  Wire1Lock()
+  {
+    if (wire1BusMutex)
+    {
+      xSemaphoreTake(wire1BusMutex, portMAX_DELAY);
+    }
+  }
+  ~Wire1Lock()
+  {
+    if (wire1BusMutex)
+    {
+      xSemaphoreGive(wire1BusMutex);
+    }
+  }
+};
+
+struct WireLock
+{
+  WireLock()
+  {
+    if (wireBusMutex)
+    {
+      xSemaphoreTakeRecursive(wireBusMutex, portMAX_DELAY);
+    }
+  }
+  ~WireLock()
+  {
+    if (wireBusMutex)
+    {
+      xSemaphoreGiveRecursive(wireBusMutex);
+    }
+  }
+};
+
 // ---------------------------------------------------------------------------
 // UTILITAS
 // ---------------------------------------------------------------------------
@@ -128,8 +167,13 @@ void resetIrStats()
 
 void readIrTemp(unsigned long now)
 {
-  const float obj = mlx.readObjectTempC();
-  const float amb = mlx.readAmbientTempC();
+  float obj;
+  float amb;
+  {
+    Wire1Lock bus;
+    obj = mlx.readObjectTempC();
+    amb = mlx.readAmbientTempC();
+  }
 
   if (isnan(obj) || isnan(amb) || obj < -70.0f || obj > 380.0f)
   {
@@ -558,6 +602,7 @@ void sensorTask(void *)
     const bool wantP = wantPulse;
     if (maxOk && wantP != pulseRunning)
     {
+      WireLock bus;
       pulseRunning = wantP;
       if (pulseRunning)
       {
@@ -592,6 +637,7 @@ void sensorTask(void *)
       pulseResetRequested = false;
       if (pulseRunning)
       {
+        WireLock bus;
         particleSensor.clearFIFO();
         resetPulseMeasurement();
       }
@@ -599,6 +645,7 @@ void sensorTask(void *)
 
     if (pulseRunning)
     {
+      WireLock bus;
       particleSensor.check(); // baca FIFO sensor
       while (particleSensor.available())
       {
@@ -621,17 +668,23 @@ void sensorTask(void *)
 bool initSensors()
 {
   dataMutex = xSemaphoreCreateMutex();
+  wire1BusMutex = xSemaphoreCreateMutex();
+  wireBusMutex = xSemaphoreCreateRecursiveMutex();
 
   Wire1.begin(SENSOR_BUS2_SDA, SENSOR_BUS2_SCL, SENSOR_BUS2_HZ);
   scanBus2();
 
-  mlxOk = mlx.begin(GY906_I2C_ADDRESS, &Wire1);
+  {
+    Wire1Lock bus;
+    mlxOk = mlx.begin(GY906_I2C_ADDRESS, &Wire1);
+  }
   Serial.println(
       mlxOk
           ? "MLX90614 (GY-906) siap."
           : "MLX90614 tidak ditemukan (cek kabel D32/D33, alamat 0x5A).");
 
-  maxOk = particleSensor.begin(Wire1, SENSOR_BUS2_HZ);
+  // MAX30102 dipindah ke bus 1 (Wire, D21/D22) bersama OLED.
+  maxOk = particleSensor.begin(Wire, SENSOR_BUS2_HZ);
   if (maxOk)
   {
     // LED 0x3C, rata-rata 4, mode merah+IR, 400 sps mentah -> 100 sps,
@@ -643,7 +696,7 @@ bool initSensors()
   else
   {
     Serial.println(
-        "MAX30102 tidak ditemukan (cek kabel D32/D33, alamat 0x57, "
+        "MAX30102 tidak ditemukan (cek kabel D21/D22, alamat 0x57, "
         "dan jumper pull-up 3V3 di modul).");
   }
 
@@ -696,4 +749,36 @@ bool getPulseData(PulseData &out)
   Lock lock;
   out = pulseData;
   return true;
+}
+
+void lockWire1Bus()
+{
+  if (wire1BusMutex)
+  {
+    xSemaphoreTake(wire1BusMutex, portMAX_DELAY);
+  }
+}
+
+void unlockWire1Bus()
+{
+  if (wire1BusMutex)
+  {
+    xSemaphoreGive(wire1BusMutex);
+  }
+}
+
+void lockWireBus()
+{
+  if (wireBusMutex)
+  {
+    xSemaphoreTakeRecursive(wireBusMutex, portMAX_DELAY);
+  }
+}
+
+void unlockWireBus()
+{
+  if (wireBusMutex)
+  {
+    xSemaphoreGiveRecursive(wireBusMutex);
+  }
 }

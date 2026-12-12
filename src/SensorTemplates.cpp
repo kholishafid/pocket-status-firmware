@@ -133,7 +133,7 @@ void drawPulseTemplate(U8G2 &d, const PulseData &p)
     d.drawStr(0, 26, "Sensor MAX30102");
     d.drawStr(0, 40, "belum terbaca");
     d.setFont(u8g2_font_5x8_tf);
-    d.drawStr(0, 56, "Cek kabel D32/D33");
+    d.drawStr(0, 56, "Cek kabel D21/D22");
     d.sendBuffer();
     return;
   }

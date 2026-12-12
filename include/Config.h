@@ -1,12 +1,13 @@
 #pragma once
 
-#define WIFI_SSID     "Androida"      // Nanti ini bisa dioverride via BLE
-#define WIFI_PASSWORD "qwerty12az"
+#define WIFI_SSID     "Android"      // Nanti ini bisa dioverride via BLE
+#define WIFI_PASSWORD "qwerty12z"
 
 // Tambahkan endpoint API Cloudflare lu di sini
 #define CLOUDFLARE_API_URL "https://pocket-status-api.iwanfaiber1.workers.dev"
 
-constexpr int BUTTON_PIN = 0;  // Tombol BOOT
+constexpr int BUTTON_NEXT_PIN = 27;  // Push button next (ke GND, internal pull-up)
+constexpr int BUTTON_PREV_PIN = 13;  // Push button prev (ke GND, internal pull-up)
 constexpr int OLED_SDA = 21;
 constexpr int OLED_SCL = 22;
 

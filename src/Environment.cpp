@@ -5,6 +5,8 @@
 
 #include "Config.h"
 #include "Environment.h"
+#include "SensorConfig.h"
+#include "Sensors.h"
 
 namespace
 {
@@ -303,29 +305,35 @@ void drawMinMaxPage(U8G2 &d, const EnvData &e)
 
 bool initEnvironment()
 {
-  sensorReady = bme.begin(ENV_SENSOR_ADDR, &Wire);
+  // BME280 sekarang di bus Wire1 (D32/D33) bersama GY-906.
+  lockWire1Bus();
+  sensorReady = bme.begin(ENV_SENSOR_ADDR, &Wire1);
 
   // Modul BME280 biasanya 0x76 (SDO ke GND) atau 0x77 (SDO ke VCC).
   if (!sensorReady)
   {
     const uint8_t alt = (ENV_SENSOR_ADDR == 0x76) ? 0x77 : 0x76;
-    sensorReady = bme.begin(alt, &Wire);
+    sensorReady = bme.begin(alt, &Wire1);
   }
+
+  if (sensorReady)
+  {
+    // Setelan akurasi tinggi: oversampling tekanan x16, filter x16.
+    bme.setSampling(
+        Adafruit_BME280::MODE_NORMAL,
+        Adafruit_BME280::SAMPLING_X2,  // suhu
+        Adafruit_BME280::SAMPLING_X16, // tekanan
+        Adafruit_BME280::SAMPLING_X2,  // kelembapan
+        Adafruit_BME280::FILTER_X16,
+        Adafruit_BME280::STANDBY_MS_500);
+  }
+  unlockWire1Bus();
 
   if (!sensorReady)
   {
-    Serial.println("BME280 tidak ditemukan. Cek kabel SDA/SCL dan alamat I2C.");
+    Serial.println("BME280 tidak ditemukan. Cek kabel D32/D33 dan alamat I2C.");
     return false;
   }
-
-  // Setelan akurasi tinggi: oversampling tekanan x16, filter x16.
-  bme.setSampling(
-      Adafruit_BME280::MODE_NORMAL,
-      Adafruit_BME280::SAMPLING_X2,  // suhu
-      Adafruit_BME280::SAMPLING_X16, // tekanan
-      Adafruit_BME280::SAMPLING_X2,  // kelembapan
-      Adafruit_BME280::FILTER_X16,
-      Adafruit_BME280::STANDBY_MS_500);
 
   delay(200); // beri waktu pengukuran pertama selesai
   Serial.println("BME280 siap.");
@@ -347,9 +355,11 @@ void updateEnvironment()
   firstRead = false;
   lastRead = now;
 
+  lockWire1Bus();
   const float t = bme.readTemperature();
   const float h = bme.readHumidity();
   const float p = bme.readPressure() / 100.0f;
+  unlockWire1Bus();
 
   if (isnan(t) || isnan(h) || isnan(p) || p < 300.0f || p > 1100.0f)
   {
@@ -407,7 +417,7 @@ void drawEnvTemplate(U8G2 &display, const EnvData &e, EnvView view)
     display.drawStr(0, 24, "Sensor BME280");
     display.drawStr(0, 38, "belum terbaca");
     display.setFont(u8g2_font_5x8_tf);
-    display.drawStr(0, 54, "Cek kabel SDA/SCL");
+    display.drawStr(0, 54, "Cek kabel D32/D33");
     display.sendBuffer();
     return;
   }
