@@ -6,14 +6,15 @@
 // Tambahkan endpoint API Cloudflare lu di sini
 #define CLOUDFLARE_API_URL "https://pocket-status-api.iwanfaiber1.workers.dev"
 
-constexpr int BUTTON_NEXT_PIN = 27;  // Push button next (ke GND, internal pull-up)
-constexpr int BUTTON_PREV_PIN = 13;  // Push button prev (ke GND, internal pull-up)
+constexpr int BUTTON_NEXT_PIN = 13;  // Push button next (ke GND, internal pull-up)
+constexpr int BUTTON_PREV_PIN = 27;  // Push button prev (ke GND, internal pull-up)
 constexpr int OLED_SDA = 21;
 constexpr int OLED_SCL = 22;
 
-constexpr double DEFAULT_LATITUDE = -7.5755;
-constexpr double DEFAULT_LONGITUDE = 110.8243;
-constexpr char DEFAULT_ADM4[] = "33.72.02.1004";
+// Default lokasi: Jakarta. Bisa diganti dari aplikasi lewat BLE.
+constexpr double DEFAULT_LATITUDE = -6.2088;
+constexpr double DEFAULT_LONGITUDE = 106.8456;
+constexpr char DEFAULT_LOCATION_NAME[] = "Jakarta";
 
 constexpr unsigned long DATA_FETCH_INTERVAL = 30UL * 1000UL;
 constexpr unsigned long DEBOUNCE_MS = 50;

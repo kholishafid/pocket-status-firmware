@@ -39,6 +39,9 @@ public:
   Template current() const;
   void setTemplateByName(const String& templateName);
 
+  // Buang cache cuaca setelah lokasi diganti lewat BLE.
+  void onWeatherLocationChanged();
+
   // true sekali setelah template berubah (tombol, BLE, atau auto-advance),
   // supaya layar baru bisa langsung digambar sebelum request jaringan.
   bool consumeTemplateChanged();

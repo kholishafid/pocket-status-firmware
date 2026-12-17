@@ -13,6 +13,7 @@
 #include "CatFace.h"
 #include "Finance.h"
 #include "JadwalSholat.h"
+#include "Location.h"
 #include "TemplateController.h"
 #include "WifiConnection.h"
 
@@ -161,6 +162,7 @@ void setup()
 
   initDisplay();
   drawStartupGreeting("Starting...");
+  initLocation();    // lokasi cuaca dari NVS, default Jakarta
   initSensors();     // Wire1 (D32/D33): GY-906 + BME280, MAX30102 di Wire (D21/D22)
   initEnvironment(); // BME280 di Wire1 (sudah di-init oleh initSensors)
   templateController.loadEnabled(); // daftar template aktif dari NVS
@@ -187,6 +189,12 @@ void setup()
 
 void loop()
 {
+  // Lokasi baru dari BLE membuang cache cuaca lama.
+  if (consumeLocationChanged())
+  {
+    templateController.onWeatherLocationChanged();
+  }
+
   if (!startupGreetingActive)
   {
     templateController.handleButton();

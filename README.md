@@ -51,6 +51,57 @@ The device notifies the BLE data characteristic with the current setting:
 {"event":"template_mode","mode":"auto","auto_advance":true,"interval_seconds":10}
 ```
 
+## Weather & Location (Open-Meteo)
+
+Weather data is fetched from [Open-Meteo](https://open-meteo.com/), with the
+location stored in NVS so it survives reboots. The default location is Jakarta
+(`-6.2088, 106.8456`). Air quality comes from the Open-Meteo Air Quality API; if
+that request fails, weather still works and AQI is shown as `--`.
+
+BLE uses the same service as the template controls:
+
+| Characteristic | UUID | Direction |
+| --- | --- | --- |
+| Service | `7b5e0001-4f4f-4f4f-8b5a-000000000001` | — |
+| Command | `7b5e0002-4f4f-4f4f-8b5a-000000000001` | App → device (write) |
+| Data | `7b5e0003-4f4f-4f4f-8b5a-000000000001` | Device → app (notify) |
+
+### Set location
+
+Send JSON to the command characteristic. `name` is optional; if omitted the
+device uses `Lokasi`. Set it to the city name you want shown on the OLED.
+
+```json
+{"action":"set_location","lat":-6.2088,"lon":106.8456,"name":"Jakarta"}
+```
+
+Response on the data characteristic:
+
+```json
+{"event":"location_updated","lat":-6.2088,"lon":106.8456,"name":"Jakarta"}
+```
+
+Invalid coordinates return:
+
+```json
+{"event":"error","code":"invalid_location","message":"lat must be -90..90 and lon must be -180..180"}
+```
+
+### Get current location
+
+```json
+{"action":"get_location"}
+```
+
+Response:
+
+```json
+{"event":"location","lat":-6.2088,"lon":106.8456,"name":"Jakarta"}
+```
+
+Changing the location clears the cached weather, so the next weather fetch uses
+the new coordinates immediately.
+
 ### Arduino IDE
 
 1. Open the firmware project or its main sketch.

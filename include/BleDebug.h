@@ -37,6 +37,9 @@ extern volatile bool templateModeQueryRequested;
 // true selama aplikasi menyalakan Live Monitor (set_live).
 bool isLiveMonitorOn();
 
+// true kalau ada aplikasi yang benar-benar terhubung ke BLE device.
+bool isBleConnected();
+
 // Kirim daftar template aktif + template yang sedang tampil ke aplikasi.
 void notifyTemplates(const String &enabledCsv, const char *currentName);
 void notifyTemplateMode(bool autoAdvanceEnabled);

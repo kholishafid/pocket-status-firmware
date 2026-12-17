@@ -2,6 +2,7 @@
 #include <time.h>
 #include <WiFi.h>
 
+#include "BleDebug.h"
 #include "Config.h"
 #include "Display.h"
 #include "Environment.h"
@@ -409,7 +410,11 @@ void TemplateController::render()
 
       strftime(timeText, sizeof(timeText), "%H:%M:%S", &timeInfo);
       strftime(dateText, sizeof(dateText), "%a, %d %b", &timeInfo);
-      drawClock(timeText, dateText);
+      drawClock(
+          timeText,
+          dateText,
+          WiFi.status() == WL_CONNECTED,
+          isBleConnected());
     }
     else
     {
@@ -482,6 +487,18 @@ bool TemplateController::consumeTemplateChanged()
   const bool changed = templateChanged_;
   templateChanged_ = false;
   return changed;
+}
+
+void TemplateController::onWeatherLocationChanged()
+{
+  weather_.valid = false;
+  lastWeatherUpdate_ = 0;
+
+  if (currentTemplate_ == Template::WEATHER)
+  {
+    // Paksa layar weather langsung menampilkan loading lalu fetch lokasi baru.
+    templateChanged_ = true;
+  }
 }
 
 Template TemplateController::current() const

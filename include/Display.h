@@ -8,7 +8,9 @@ void initDisplay();
 
 void drawClock(
     const char* timeText,
-    const char* dateText
+    const char* dateText,
+    bool wifiConnected,
+    bool bleConnected
 );
 
 void drawWeather(const WeatherData& weather);

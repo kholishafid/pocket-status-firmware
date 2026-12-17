@@ -15,24 +15,49 @@ void initDisplay()
     oled.begin();
 }
 
-void drawClock(const char *timeText, const char *dateText)
+void drawClock(
+    const char *timeText,
+    const char *dateText,
+    bool wifiConnected,
+    bool bleConnected)
 {
     oled.clearBuffer();
-    oled.setFont(u8g2_font_open_iconic_embedded_1x_t);
 
-    int iconWidth = 8;  // Lebar ikon 1x
-    int gap = 4;        // Jarak antar ikon (bisa disesuaikan)
-    int totalWidth = (iconWidth * 2) + gap; // Total 20 px
+    // Ikon hanya muncul kalau benar-benar terhubung.
+    if (wifiConnected || bleConnected)
+    {
+        oled.setFont(u8g2_font_open_iconic_embedded_1x_t);
 
-    // 2. Hitung posisi X awal agar berada tepat di tengah layar
-    int startX = (oled.getDisplayWidth() - totalWidth) / 2;
+        constexpr int ICON_WIDTH = 8;
+        constexpr int ICON_GAP = 4;
 
-    // 3. Gambar ikon pertama (Wi-Fi)
-    oled.drawGlyph(startX, 10, 80);
+        int totalWidth = 0;
+        if (wifiConnected)
+        {
+            totalWidth += ICON_WIDTH;
+        }
+        if (bleConnected)
+        {
+            totalWidth += ICON_WIDTH;
+        }
+        if (wifiConnected && bleConnected)
+        {
+            totalWidth += ICON_GAP;
+        }
 
-    // 4. Gambar ikon kedua (Bluetooth) setelah posisi ikon pertama + gap
-    oled.drawGlyph(startX + iconWidth + gap, 10, 74);
-    
+        int iconX = (oled.getDisplayWidth() - totalWidth) / 2;
+
+        if (wifiConnected)
+        {
+            oled.drawGlyph(iconX, 10, 80);
+            iconX += ICON_WIDTH + ICON_GAP;
+        }
+        if (bleConnected)
+        {
+            oled.drawGlyph(iconX, 10, 74);
+        }
+    }
+
     oled.setFont(u8g2_font_logisoso24_tf);
     int timeX = (oled.getDisplayWidth() - oled.getStrWidth(timeText)) / 2;
     int timeY = (oled.getDisplayHeight() + 24) / 2; // 24 adalah tinggi font logisoso24_tf
@@ -50,13 +75,14 @@ void drawWeather(const WeatherData &weather)
     oled.clearBuffer();
 
     oled.setFont(u8g2_font_6x10_tf);
-    char locations[40];
+    char location[24];
     snprintf(
-        locations, sizeof(locations),
-        "%.17s / %.17s",
-        weather.bmkgLocation,
-        weather.airQualityLocation);
-    oled.drawStr(0, 9, locations);
+        location, sizeof(location),
+        "%.20s",
+        weather.locationName);
+    const int locationX =
+        (oled.getDisplayWidth() - oled.getStrWidth(location)) / 2;
+    oled.drawStr(locationX, 9, location);
 
     if (!weather.valid)
     {
@@ -73,11 +99,21 @@ void drawWeather(const WeatherData &weather)
             temp, sizeof(temp),
             "%.1f C", weather.temperature);
 
-        snprintf(
-            details, sizeof(details),
-            "H:%d%%  AQI:%d",
-            weather.humidity,
-            weather.airQuality);
+        if (weather.airQuality >= 0)
+        {
+            snprintf(
+                details, sizeof(details),
+                "H:%d%%  AQI:%d",
+                weather.humidity,
+                weather.airQuality);
+        }
+        else
+        {
+            snprintf(
+                details, sizeof(details),
+                "H:%d%%  AQI:--",
+                weather.humidity);
+        }
 
         snprintf(
             wind, sizeof(wind),
@@ -149,16 +185,32 @@ void drawStartupGreeting(const char *status)
 {
     oled.clearBuffer();
 
-    const char *greeting = "Halo!";
+    // Logo robot sebagai branding PocketStatus.
+    constexpr int cx = 64;
+    constexpr int headWidth = 38;
+    constexpr int headHeight = 17;
+    constexpr int headX = cx - headWidth / 2;
+    constexpr int headY = 7;
+
+    oled.drawDisc(cx, 2, 2);   // lampu antena
+    oled.drawVLine(cx, 3, 4);  // antena
+    oled.drawRFrame(headX, headY, headWidth, headHeight, 4);
+    oled.drawBox(headX - 2, headY + 5, 2, 6);
+    oled.drawBox(headX + headWidth, headY + 5, 2, 6);
+    oled.drawDisc(headX + 11, headY + 7, 3);
+    oled.drawDisc(headX + headWidth - 11, headY + 7, 3);
+    oled.drawHLine(headX + 12, headY + 12, headWidth - 24);
+
+    const char *greeting = "PocketStatus";
     oled.setFont(u8g2_font_9x18B_tf);
     const int greetingX =
         (oled.getDisplayWidth() - oled.getStrWidth(greeting)) / 2;
-    oled.drawStr(greetingX, 25, greeting);
+    oled.drawStr(greetingX, 42, greeting);
 
     oled.setFont(u8g2_font_6x10_tf);
     const int statusX =
         (oled.getDisplayWidth() - oled.getStrWidth(status)) / 2;
-    oled.drawStr(statusX, 48, status);
+    oled.drawStr(statusX, 58, status);
     oled.sendBuffer();
 }
 
