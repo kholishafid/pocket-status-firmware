@@ -1,5 +1,6 @@
 #include "BleDebug.h"
 #include "Config.h"
+#include "Location.h"
 
 #include <ArduinoJson.h>
 #include <NimBLEDevice.h>
@@ -21,7 +22,7 @@ volatile bool templateModeQueryRequested = false;
 
 namespace
 {
-constexpr char BLE_DEVICE_NAME[] = "PocketStatus Hafid";
+constexpr char BLE_DEVICE_NAME[] = "Pocket Status";
 constexpr char BLE_SERVICE_UUID[] = "7b5e0001-4f4f-4f4f-8b5a-000000000001";
 constexpr char BLE_COMMAND_UUID[] = "7b5e0002-4f4f-4f4f-8b5a-000000000001";
 constexpr char BLE_DATA_UUID[] = "7b5e0003-4f4f-4f4f-8b5a-000000000001";
@@ -37,13 +38,15 @@ enum class PendingCommand
   SET_TEMPLATE,
   INVALID_TEMPLATE_MODE,
   SET_LOCATION,
+  INVALID_LOCATION,
+  GET_LOCATION,
   UNKNOWN
 };
 
-// Variabel penampung data sementara dari Flutter
-double currentLat = DEFAULT_LATITUDE;
-double currentLon = DEFAULT_LONGITUDE;
-String currentAdm4 = DEFAULT_ADM4;
+// Data lokasi sementara dari Flutter, diproses di loop utama.
+double incomingLatitude = 0.0;
+double incomingLongitude = 0.0;
+String incomingLocationName = "";
 
 NimBLECharacteristic *commandCharacteristic = nullptr;
 NimBLECharacteristic *dataCharacteristic = nullptr;
@@ -167,11 +170,25 @@ public:
         pendingCommand = PendingCommand::SET_TEMPLATE;
       }
       else if (action == "set_location") {
-        // Menangkap data koordinat dan adm4 dari Flutter
-        currentLat = doc["lat"].as<double>();
-        currentLon = doc["lon"].as<double>();
-        currentAdm4 = doc["adm4"].as<String>();
-        pendingCommand = PendingCommand::SET_LOCATION;
+        const bool validLat =
+            doc["lat"].is<double>() || doc["lat"].is<long>() || doc["lat"].is<int>();
+        const bool validLon =
+            doc["lon"].is<double>() || doc["lon"].is<long>() || doc["lon"].is<int>();
+
+        if (!validLat || !validLon) {
+          pendingCommand = PendingCommand::INVALID_LOCATION;
+        } else {
+          incomingLatitude = doc["lat"].as<double>();
+          incomingLongitude = doc["lon"].as<double>();
+          incomingLocationName = doc["name"].as<String>();
+          if (incomingLocationName.isEmpty()) {
+            incomingLocationName = doc["city"].as<String>();
+          }
+          pendingCommand = PendingCommand::SET_LOCATION;
+        }
+      }
+      else if (action == "get_location") {
+        pendingCommand = PendingCommand::GET_LOCATION;
       }
       else if (action == "start_measure") {
         measureStartRequested = true;
@@ -311,17 +328,47 @@ void processCommand(WifiScanner &wifiScanner)
   }
 
   if (command == PendingCommand::SET_LOCATION) {
-    // Kirim balasan ke Flutter bahwa lokasi berhasil diubah
+    if (!setLocation(
+            incomingLatitude,
+            incomingLongitude,
+            incomingLocationName.c_str())) {
+      sendError(
+          "invalid_location",
+          "lat must be -90..90 and lon must be -180..180");
+      return;
+    }
+
+    const LocationData &location = currentLocation();
     JsonDocument document;
     document["event"] = "location_updated";
-    document["lat"] = currentLat;
-    document["lon"] = currentLon;
-    document["adm4"] = currentAdm4;
+    document["lat"] = location.latitude;
+    document["lon"] = location.longitude;
+    document["name"] = location.name;
     sendEvent(document);
-    
-    Serial.println("Lokasi diupdate otomatis dari Aplikasi! ADM4: " + currentAdm4);
-    
-    // NOTE: Nanti variabel currentAdm4 ini yang akan dilempar ke fungsi HTTP GET Weather
+
+    Serial.printf(
+        "Lokasi diupdate dari aplikasi: %.6f, %.6f (%s)\n",
+        location.latitude,
+        location.longitude,
+        location.name);
+    return;
+  }
+
+  if (command == PendingCommand::GET_LOCATION) {
+    const LocationData &location = currentLocation();
+    JsonDocument document;
+    document["event"] = "location";
+    document["lat"] = location.latitude;
+    document["lon"] = location.longitude;
+    document["name"] = location.name;
+    sendEvent(document);
+    return;
+  }
+
+  if (command == PendingCommand::INVALID_LOCATION) {
+    sendError(
+        "invalid_location",
+        "lat and lon are required numbers");
     return;
   }
 
@@ -396,6 +443,12 @@ void notifyWifiChange(
 bool isLiveMonitorOn()
 {
   return liveMonitorOn;
+}
+
+bool isBleConnected()
+{
+  NimBLEServer *server = NimBLEDevice::getServer();
+  return server != nullptr && server->getConnectedCount() > 0;
 }
 
 bool bleSendJson(const String &payload)

@@ -5,13 +5,12 @@ struct WeatherData {
     float temperature = 0;
     float minTemperature = 0;
     float maxTemperature = 0;
-    int weatherCode = 0;
+    int weatherCode = -1;
     int humidity = 0;
     float windSpeed = 0;
-    int airQuality = 0;
-    char bmkgLocation[20] = {};
-    char airQualityLocation[20] = {};
-    char description[24] = {};
+    int airQuality = -1; // -1 = tidak tersedia
+    char locationName[32] = {};
+    char description[32] = {};
     char windDirection[8] = {};
 };
 
